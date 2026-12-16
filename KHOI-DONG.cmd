@@ -27,7 +27,7 @@ echo OK>".venv\secure-notes-deps.ok"
 :menu
 echo.
 echo ===== SECURE NOTES / PROJECT 1 =====
-echo [1] Chay 26 kiem thu tren du lieu tam
+echo [1] Chay 29 kiem thu tren du lieu tam
 echo [2] Tao quan tri vien moi
 echo [3] Chay ung dung tren may nay
 echo [4] Nhap database.db cu vao CSDL trong - tuy chon, truoc buoc 2

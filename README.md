@@ -6,7 +6,7 @@
 
 Giải nén toàn bộ vào một thư mục mới. Cài Python 3.12 nếu máy chưa có. Nhấp đúp **KHOI-DONG.cmd**. Lần đầu cần Internet để tải thư viện vào môi trường ảo riêng. Chương trình tự tạo khóa cục bộ nếu chưa có tệp .env.
 
-1. Chọn **1** để kiểm tra bản cài. Kỳ vọng 26 passed. Các bài kiểm thử dùng cơ sở dữ liệu tạm.
+1. Chọn **1** để kiểm tra bản cài. Kỳ vọng 29 passed. Các bài kiểm thử dùng cơ sở dữ liệu tạm.
 2. Nếu muốn giữ ghi chú cũ, làm theo mục 2 rồi chọn **4** trước khi tạo bất kỳ tài khoản nào. Nếu chỉ cần demo mới, bỏ qua bước này.
 3. Chọn **2** để tạo quản trị viên, ví dụ tên quantri. Tự đặt mật khẩu ít nhất 15 ký tự, tối đa 72 byte UTF-8. Màn hình không hiện ký tự khi nhập mật khẩu. Gõ lại để xác nhận.
 4. Chọn **3** rồi mở [trang chủ](http://127.0.0.1:5000/). Đăng ký một tài khoản thường trên Web. Dùng một cửa sổ riêng tư khác để đăng nhập quản trị viên.

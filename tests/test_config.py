@@ -77,7 +77,7 @@ def test_legacy_import_preserves_notes_but_not_privileges(app, client, tmp_path,
 def test_import_rolls_back_if_inconsistent(app, tmp_path):
     source = tmp_path / "invalid.db"
     old = sqlite3.connect(source)
-    valid_bcrypt = "$2b$12$" + "a" * 53
+    valid_bcrypt = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj4J/HS.i8m."
     with old:
         old.execute("CREATE TABLE users(id,username,password)")
         old.execute("CREATE TABLE notes(id,user_id,content)")
