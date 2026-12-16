@@ -10,7 +10,7 @@ Ngày kiểm tra 15/12/2026. Chạy trên Linux, Python 3.12.16, Flask 3.1.3. D�
 | tests/test_notes.py | 7 | Quyền chủ sở hữu, escape HTML, GET, CSRF, khách, giới hạn dữ liệu |
 | tests/test_auth.py | 7 | Mốc khóa, thông báo, tên trùng, mật khẩu UTF-8, salt, truy vấn, bộ đếm theo tài khoản |
 | tests/test_config.py | 6 | Khởi tạo khóa, cấu hình, HTTP/HTTPS, nhập dữ liệu cũ, hoàn tác khi nhập lỗi |
-| **Tổng** | **26** | **Không bỏ qua ca nào** |
+| **Tổng** | **29** | **Không bỏ qua ca nào** |
 
 Nhật ký đầy đủ nằm trong [pytest.txt](pytest.txt). Các test dùng bcrypt cost 4 để giảm thời gian chạy. CSRF vẫn bật. Thử nghiệm giao diện dùng cấu hình thực tế của ứng dụng với bcrypt cost 12.
 

@@ -2,7 +2,7 @@
 platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
 cachedir: .pytest_cache
 rootdir: Secure-Notes
-collecting ... collected 26 items
+collecting ... collected 29 items
 
 tests/test_auth.py::test_lock_boundary_and_new_cycle PASSED              [  3%]
 tests/test_auth.py::test_no_distinct_failure_message_or_status PASSED    [  7%]
@@ -31,4 +31,4 @@ tests/test_roles.py::test_logout_revokes_server_session PASSED           [ 92%]
 tests/test_roles.py::test_session_expiration PASSED                      [ 96%]
 tests/test_roles.py::test_secret_rotation_invalidates_old_session PASSED [100%]
 
-============================== 26 passed in 0.83s ==============================
+============================== 29 passed in 0.83s ==============================
