@@ -1,55 +1,32 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <title>Secure Notes App - Project 1</title>
-    <style>
-        body { font-family: Arial, sans-serif; max-width: 650px; margin: 40px auto; }
-        .box { border: 1px solid #ccc; padding: 25px; border-radius: 8px; background: #f9f9f9; }
-        .btn { display: inline-block; padding: 8px 15px; margin: 5px 2px; text-decoration: none; color: white; border-radius: 4px; border: none; cursor: pointer; font-size: 14px; }
-        .btn-blue { background: #007bff; }
-        .btn-green { background: #28a745; }
-        .btn-red { background: #dc3545; }
-        .btn-dark { background: #343a40; }
-        textarea { width: 100%; padding: 10px; box-sizing: border-box; margin-top: 10px; border-radius: 4px; border: 1px solid #ccc; }
-        .note-item { background: white; border: 1px solid #ddd; padding: 12px; margin-top: 10px; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; }
-    </style>
-</head>
-<body>
-    <div class="box">
-        <h1 style="text-align: center;">🛡️ Hệ Thống Quản Lý Ghi Chú Bảo Mật</h1>
-        {% if username %}
-            <div style="text-align: center; margin-bottom: 20px;">
-                <p>Xin chào, <strong>{{ username }}</strong>! (Quyền hạn: <strong>{{ role }}</strong>)</p>
-                {% if role == 'admin' %}
-                    <a href="/admin" class="btn btn-dark">👑 Trang Quản Trị (Admin)</a>
-                {% endif %}
-                <a href="/logout" class="btn btn-red">Đăng xuất</a>
-            </div>
-            <hr>
-            <h3>📝 Ghi chú cá nhân của bạn (Được bảo vệ chống XSS)</h3>
-            <form method="POST" action="/add_note">
-                <textarea name="content" rows="3" required placeholder="Nhập nội dung ghi chú hoặc thử nhập mã độc <script>alert(1)</script> để kiểm tra..."></textarea>
-                <button type="submit" class="btn btn-green" style="margin-top: 8px;">Lưu ghi chú</button>
-            </form>
-
-            <div style="margin-top: 20px;">
-                {% for note in notes %}
-                    <div class="note-item">
-                        <span>{{ note[1] }}</span>
-                        <a href="/delete_note/{{ note[0] }}" class="btn btn-red" style="padding: 4px 10px; font-size: 12px;">Xóa</a>
-                    </div>
-                {% else %}
-                    <p style="color: #666; font-style: italic;">Chưa có ghi chú nào.</p>
-                {% endfor %}
-            </div>
-        {% else %}
-            <div style="text-align: center;">
-                <p>Bạn chưa đăng nhập vào hệ thống.</p>
-                <a href="/login" class="btn btn-blue">Đăng nhập</a>
-                <a href="/register" class="btn btn-green">Đăng ký tài khoản</a>
-            </div>
-        {% endif %}
+{% extends "base.html" %}
+{% block body %}
+{% if g.user %}
+  <h1>Ghi chú của tôi</h1>
+  <form class="panel" method="post" action="{{ url_for('add_note') }}">
+    {{ csrf_field() }}
+    <label for="content">Ghi chú mới</label>
+    <textarea name="content" id="content" maxlength="{{ max_length }}" rows="4" placeholder="Hôm nay bạn muốn ghi nhớ điều gì?" required></textarea>
+    <div class="actions"><small>Tối đa {{ max_length }} ký tự</small><button>Lưu ghi chú</button></div>
+  </form>
+  <h2>Đã lưu ({{ notes|length }})</h2>
+  {% for note in notes %}
+    <article class="panel">
+      <p class="content">{{ note.content }}</p>
+      <form method="post" action="{{ url_for('delete_note', note_id=note.id) }}">
+        {{ csrf_field() }}<button class="quiet delete">Xóa</button>
+      </form>
+    </article>
+  {% else %}
+    <p>Bạn chưa có ghi chú nào.</p>
+  {% endfor %}
+{% else %}
+  <section class="panel welcome">
+    <h1>Ghi chú cá nhân</h1>
+    <p>Đăng nhập để xem và lưu ghi chú của bạn.</p>
+    <div class="links">
+      <a class="button" href="{{ url_for('login') }}">Đăng nhập</a>
+      <a href="{{ url_for('register') }}">Tạo tài khoản</a>
     </div>
-</body>
-</html>
+  </section>
+{% endif %}
+{% endblock %}

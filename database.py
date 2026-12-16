@@ -1,0 +1,75 @@
+"""SQLite cho Secure Notes. Cơ sở dữ liệu cũ chỉ được mở để đọc khi nhập."""
+
+import sqlite3
+from pathlib import Path
+
+from flask import current_app, g
+
+
+def get_db():
+    if "db" not in g:
+        path = Path(current_app.config["DATABASE"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        g.db = sqlite3.connect(path, timeout=5)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+def close_db(_error=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    get_db().executescript("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+            failed_attempts INTEGER NOT NULL DEFAULT 0,
+            lock_until REAL NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            content TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS notes_owner ON notes(user_id, id);
+        CREATE TABLE IF NOT EXISTS sessions (
+            token_hash TEXT PRIMARY KEY NOT NULL,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at REAL NOT NULL
+        );
+    """)
+
+
+def import_legacy(path):
+    """Chỉ sao chép từ CSDL gốc vào CSDL trống. Mọi tài khoản nhập vào đều là user."""
+    db = get_db()
+    source = Path(path).resolve()
+    if source == Path(current_app.config["DATABASE"]).resolve():
+        raise ValueError("Tệp nguồn và đích phải khác nhau.")
+    old = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)
+    try:
+        old.execute("BEGIN")
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if (
+                db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+                or db.execute("SELECT 1 FROM notes LIMIT 1").fetchone()
+            ):
+                raise ValueError("Cơ sở dữ liệu đích phải trống. Dừng để bảo vệ dữ liệu.")
+            users = db.executemany(
+                "INSERT INTO users(id, username, password) VALUES (?, ?, ?)",
+                old.execute("SELECT id, username, password FROM users"),
+            ).rowcount
+            notes = db.executemany(
+                "INSERT INTO notes(id, user_id, content) VALUES (?, ?, ?)",
+                old.execute("SELECT id, user_id, content FROM notes"),
+            ).rowcount
+        return users, notes
+    finally:
+        old.close()

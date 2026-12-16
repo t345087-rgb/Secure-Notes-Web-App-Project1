@@ -1,0 +1,30 @@
+{% macro csrf_field() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Ghi chú{% endblock %} · Secure Notes</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" href="{{ url_for('home') }}">Secure Notes</a>
+      {% if g.user %}
+        <span class="username">{{ g.user.username }}</span>
+        {% if g.user.role == 'admin' %}<a href="{{ url_for('admin_panel') }}">Quản trị</a>{% endif %}
+        <form action="{{ url_for('logout') }}" method="post">
+          {{ csrf_field() }}<button class="quiet">Đăng xuất</button>
+        </form>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% for notice in get_flashed_messages() %}<p class="notice" role="status">{{ notice }}</p>{% endfor %}
+    {% block body %}{% endblock %}
+  </main>
+</body>
+</html>
