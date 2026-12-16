@@ -58,9 +58,18 @@ def authenticate(username, password):
     usable = bool(password) and len(password.encode("utf-8")) <= MAX_PASSWORD_BYTES
     dummy = current_app.extensions["dummy_hash"]
     known = user is not None and user["lock_until"] <= now()
-    valid = current_app.extensions["bcrypt"].check_password_hash(
-        user["password"] if known and usable else dummy, password if usable else "invalid"
-    )
+    target_hash = user["password"] if known and usable else dummy
+    candidate_pw = password if usable else "invalid"
+
+    try:
+        valid = bool(target_hash) and current_app.extensions["bcrypt"].check_password_hash(
+            target_hash, candidate_pw
+        )
+    except ValueError:
+        # Bản ghi mật khẩu cũ bị hỏng/sai định dạng: chạy dummy hash giữ timing đồng đều và từ chối đăng nhập.
+        current_app.extensions["bcrypt"].check_password_hash(dummy, "invalid")
+        valid = False
+
     if not known:
         return None
 

@@ -1,9 +1,12 @@
 """SQLite cho Secure Notes. Cơ sở dữ liệu cũ chỉ được mở để đọc khi nhập."""
 
+import re
 import sqlite3
 from pathlib import Path
 
 from flask import current_app, g
+
+BCRYPT_HASH_RE = re.compile(r"^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$")
 
 
 def get_db():
@@ -55,6 +58,14 @@ def import_legacy(path):
     old = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)
     try:
         old.execute("BEGIN")
+        legacy_users = old.execute("SELECT id, username, password FROM users").fetchall()
+        for _, username, pw_hash in legacy_users:
+            if not isinstance(pw_hash, str) or not BCRYPT_HASH_RE.fullmatch(pw_hash):
+                raise ValueError(
+                    f"Bản ghi mật khẩu của tài khoản '{username}' không đúng định dạng bcrypt."
+                )
+        legacy_notes = old.execute("SELECT id, user_id, content FROM notes").fetchall()
+
         with db:
             db.execute("BEGIN IMMEDIATE")
             if (
@@ -64,11 +75,11 @@ def import_legacy(path):
                 raise ValueError("Cơ sở dữ liệu đích phải trống. Dừng để bảo vệ dữ liệu.")
             users = db.executemany(
                 "INSERT INTO users(id, username, password) VALUES (?, ?, ?)",
-                old.execute("SELECT id, username, password FROM users"),
+                legacy_users,
             ).rowcount
             notes = db.executemany(
                 "INSERT INTO notes(id, user_id, content) VALUES (?, ?, ?)",
-                old.execute("SELECT id, user_id, content FROM notes"),
+                legacy_notes,
             ).rowcount
         return users, notes
     finally:

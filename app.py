@@ -6,7 +6,17 @@ import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, g, redirect, render_template, request, url_for
+from flask import (
+    Flask,
+    abort,
+    flash,
+    g,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask_bcrypt import Bcrypt
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
@@ -106,9 +116,14 @@ def create_app(test_config=None):
             413: "Dữ liệu gửi lên quá lớn.",
             500: "Không thể xử lý yêu cầu. Vui lòng thử lại sau.",
         }
-        return render_template(
-            "error.html", code=error.code, message=messages[error.code]
-        ), error.code
+        response = make_response(
+            render_template("error.html", code=error.code, message=messages[error.code]),
+            error.code,
+        )
+        if error.code == 405:
+            valid_methods = getattr(error, "valid_methods", None) or ["GET", "HEAD", "POST"]
+            response.headers["Allow"] = ", ".join(sorted(valid_methods))
+        return response
 
     @app.get("/")
     def home():
@@ -128,7 +143,7 @@ def create_app(test_config=None):
     def add_note():
         if g.user is None:
             return redirect(url_for("login"))
-        content = request.form.get("content", "").strip()
+        content = request.form.get("content", "").replace("\r\n", "\n").strip()
         if not 1 <= len(content) <= MAX_NOTE_LENGTH:
             return render_template(
                 "error.html", code=400, message="Ghi chú cần từ 1 đến 2.000 ký tự."
