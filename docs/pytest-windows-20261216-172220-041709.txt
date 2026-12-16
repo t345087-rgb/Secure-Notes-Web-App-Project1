@@ -1,0 +1,37 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.6, pytest-9.2.0, pluggy-1.7.0 -- d:\SecureWebProject\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: d:\SecureWebProject
+collecting ... collected 29 items
+
+tests/test_auth.py::test_lock_boundary_and_new_cycle PASSED              [  3%]
+tests/test_auth.py::test_no_distinct_failure_message_or_status PASSED    [  6%]
+tests/test_auth.py::test_duplicate_registration_keeps_first_password PASSED [ 10%]
+tests/test_auth.py::test_registration_validates_utf8_bytes_and_username PASSED [ 13%]
+tests/test_auth.py::test_same_password_distinct_hashes PASSED            [ 17%]
+tests/test_auth.py::test_sql_values_use_exact_match PASSED               [ 20%]
+tests/test_auth.py::test_lock_is_per_account PASSED                      [ 24%]
+tests/test_config.py::test_key_generated_once_without_overwrite PASSED   [ 27%]
+tests/test_config.py::test_insecure_config_stops_before_startup PASSED   [ 31%]
+tests/test_config.py::test_headers_and_cookie_in_local_mode PASSED       [ 34%]
+tests/test_config.py::test_https_profile PASSED                          [ 37%]
+tests/test_config.py::test_legacy_import_preserves_notes_but_not_privileges PASSED [ 41%]
+tests/test_config.py::test_import_rolls_back_if_inconsistent PASSED      [ 44%]
+tests/test_notes.py::test_owner_only_read_and_delete PASSED              [ 48%]
+tests/test_notes.py::test_text_is_escaped_and_bound_as_data PASSED       [ 51%]
+tests/test_notes.py::test_get_does_not_change_state PASSED               [ 55%]
+tests/test_notes.py::test_csrf_on_all_forms[None] PASSED                 [ 58%]
+tests/test_notes.py::test_csrf_on_all_forms[invalid] PASSED              [ 62%]
+tests/test_notes.py::test_guest_cannot_modify_notes PASSED               [ 65%]
+tests/test_notes.py::test_note_size_and_blank PASSED                     [ 68%]
+tests/test_roles.py::test_public_registration_only_creates_users PASSED  [ 72%]
+tests/test_roles.py::test_admin_cli_does_not_promote_existing_account PASSED [ 75%]
+tests/test_roles.py::test_admin_access_redaction_and_revocation PASSED   [ 79%]
+tests/test_roles.py::test_logout_revokes_server_session PASSED           [ 82%]
+tests/test_roles.py::test_session_expiration PASSED                      [ 86%]
+tests/test_roles.py::test_secret_rotation_invalidates_old_session PASSED [ 89%]
+tests/test_security_fixes.py::test_corrupted_password_hash_rejected_on_import_and_login PASSED [ 93%]
+tests/test_security_fixes.py::test_multiline_note_exact_2000_chars_crlf_accepted PASSED [ 96%]
+tests/test_security_fixes.py::test_405_response_includes_allow_header PASSED [100%]
+
+============================= 29 passed in 2.69s ==============================
