@@ -77,11 +77,14 @@ def test_legacy_import_preserves_notes_but_not_privileges(app, client, tmp_path,
 def test_import_rolls_back_if_inconsistent(app, tmp_path):
     source = tmp_path / "invalid.db"
     old = sqlite3.connect(source)
+    valid_bcrypt = "$2b$12$" + "a" * 53
     with old:
         old.execute("CREATE TABLE users(id,username,password)")
         old.execute("CREATE TABLE notes(id,user_id,content)")
-        old.execute("INSERT INTO users VALUES(1,'Alice','unused')")
+        old.execute("INSERT INTO users VALUES(1,'Alice',?)", (valid_bcrypt,))
         old.execute("INSERT INTO notes VALUES(1,2,'missing owner')")
     old.close()
-    assert app.test_cli_runner().invoke(args=["import-legacy", str(source)]).exit_code != 0
+    result = app.test_cli_runner().invoke(args=["import-legacy", str(source)])
+    assert result.exit_code != 0
+    assert "Không thể nhập dữ liệu" in result.output
     assert row(app, "SELECT count(*) FROM users")[0] == 0

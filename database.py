@@ -6,7 +6,10 @@ from pathlib import Path
 
 from flask import current_app, g
 
-BCRYPT_HASH_RE = re.compile(r"^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$")
+# Bcrypt chỉ hỗ trợ cost từ 04 đến 31 và chuỗi salt+hash dài đúng 53 ký tự Base64 tùy chỉnh
+BCRYPT_HASH_RE = re.compile(
+    r"^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$"
+)
 
 
 def get_db():
@@ -49,6 +52,16 @@ def init_db():
     """)
 
 
+def _iter_validated_users(cursor):
+    """Đọc từng bản ghi user từ DB cũ và kiểm tra định dạng bcrypt trước khi ghi."""
+    for user_id, username, pw_hash in cursor:
+        if not isinstance(pw_hash, str) or not BCRYPT_HASH_RE.fullmatch(pw_hash):
+            raise ValueError(
+                f"Bản ghi mật khẩu của tài khoản '{username}' không đúng định dạng bcrypt."
+            )
+        yield (user_id, username, pw_hash)
+
+
 def import_legacy(path):
     """Chỉ sao chép từ CSDL gốc vào CSDL trống. Mọi tài khoản nhập vào đều là user."""
     db = get_db()
@@ -58,13 +71,8 @@ def import_legacy(path):
     old = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)
     try:
         old.execute("BEGIN")
-        legacy_users = old.execute("SELECT id, username, password FROM users").fetchall()
-        for _, username, pw_hash in legacy_users:
-            if not isinstance(pw_hash, str) or not BCRYPT_HASH_RE.fullmatch(pw_hash):
-                raise ValueError(
-                    f"Bản ghi mật khẩu của tài khoản '{username}' không đúng định dạng bcrypt."
-                )
-        legacy_notes = old.execute("SELECT id, user_id, content FROM notes").fetchall()
+        user_cursor = old.execute("SELECT id, username, password FROM users")
+        note_cursor = old.execute("SELECT id, user_id, content FROM notes")
 
         with db:
             db.execute("BEGIN IMMEDIATE")
@@ -75,11 +83,11 @@ def import_legacy(path):
                 raise ValueError("Cơ sở dữ liệu đích phải trống. Dừng để bảo vệ dữ liệu.")
             users = db.executemany(
                 "INSERT INTO users(id, username, password) VALUES (?, ?, ?)",
-                legacy_users,
+                _iter_validated_users(user_cursor),
             ).rowcount
             notes = db.executemany(
                 "INSERT INTO notes(id, user_id, content) VALUES (?, ?, ?)",
-                legacy_notes,
+                note_cursor,
             ).rowcount
         return users, notes
     finally:
