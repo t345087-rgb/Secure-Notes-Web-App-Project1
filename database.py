@@ -55,7 +55,7 @@ def init_db():
             target INTEGER REFERENCES users(id)
         );
     """)
-    # Nâng cấp tại chỗ. Không suy đoán thời điểm tạo dữ liệu cũ.
+    # Chỉ thêm các cột còn thiếu, giữ nguyên dữ liệu hiện có.
     db = get_db()
     with db:
         db.execute("BEGIN IMMEDIATE")

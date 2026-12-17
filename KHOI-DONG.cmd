@@ -30,11 +30,9 @@ echo ===== SECURE NOTES / PROJECT 1 =====
 echo [1] Chay kiem thu tren du lieu tam
 echo [2] Tao quan tri vien moi
 echo [3] Chay ung dung tren may nay
-echo [4] Nhap database.db cu vao CSDL trong - tuy chon, truoc buoc 2
 echo [0] Thoat
-choice /c 12340 /n /m "Lua chon: "
-if errorlevel 5 exit /b 0
-if errorlevel 4 goto migrate
+choice /c 1230 /n /m "Lua chon: "
+if errorlevel 4 exit /b 0
 if errorlevel 3 goto run
 if errorlevel 2 goto admin
 if errorlevel 1 goto tests
@@ -46,15 +44,6 @@ goto menu
 
 :admin
 "%PY%" -m flask --app app create-admin
-goto menu
-
-:migrate
-echo Can co ban sao database.db cu cung thu muc voi app.py.
-echo Tai khoan cu deu thanh user. File goc khong bi sua.
-choice /c YN /n /m "Tiep tuc? Y/N "
-if errorlevel 2 goto menu
-if not errorlevel 1 goto menu
-"%PY%" -m flask --app app import-legacy database.db
 goto menu
 
 :run
