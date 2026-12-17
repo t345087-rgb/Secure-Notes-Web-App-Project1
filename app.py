@@ -1,5 +1,6 @@
 """Secure Notes – chạy cục bộ với python app.py sau khi tạo .env."""
 
+from datetime import datetime
 import os
 import secrets
 import time
@@ -21,6 +22,9 @@ from flask_bcrypt import Bcrypt
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from accounts import (
+    EVENTS,
+    change_password,
+    record,
     SESSION_SECONDS,
     authenticate,
     create_account,
@@ -35,9 +39,7 @@ from database import close_db, get_db, init_db
 ROOT = Path(__file__).resolve().parent
 MAX_NOTE_LENGTH = 2000
 LOGIN_ERROR = "Không thể đăng nhập. Hãy kiểm tra thông tin hoặc thử lại sau."
-REGISTER_NOTICE = (
-    "Nếu thông tin hợp lệ và tên còn trống, tài khoản đã được tạo. Bạn có thể đăng nhập."
-)
+REGISTER_NOTICE = "Nếu thông tin hợp lệ và tên còn trống, tài khoản đã được tạo. Bạn có thể đăng nhập."
 
 
 def create_app(test_config=None):
@@ -97,11 +99,14 @@ def create_app(test_config=None):
 
     @app.errorhandler(CSRFError)
     def csrf_error(_error):
-        return render_template(
-            "error.html",
-            code=400,
-            message="Biểu mẫu không hợp lệ hoặc đã hết hạn. Hãy tải lại trang.",
-        ), 400
+        return (
+            render_template(
+                "error.html",
+                code=400,
+                message="Biểu mẫu không hợp lệ hoặc đã hết hạn. Hãy tải lại trang.",
+            ),
+            400,
+        )
 
     @app.errorhandler(403)
     @app.errorhandler(404)
@@ -117,13 +122,27 @@ def create_app(test_config=None):
             500: "Không thể xử lý yêu cầu. Vui lòng thử lại sau.",
         }
         response = make_response(
-            render_template("error.html", code=error.code, message=messages[error.code]),
+            render_template(
+                "error.html", code=error.code, message=messages[error.code]
+            ),
             error.code,
         )
         if error.code == 405:
-            valid_methods = getattr(error, "valid_methods", None) or ["GET", "HEAD", "POST"]
+            valid_methods = getattr(error, "valid_methods", None) or [
+                "GET",
+                "HEAD",
+                "POST",
+            ]
             response.headers["Allow"] = ", ".join(sorted(valid_methods))
         return response
+
+    @app.template_filter("date")
+    def date(value):
+        return (
+            datetime.fromtimestamp(value).strftime("%d/%m/%Y · %H:%M")
+            if value is not None
+            else "Chưa có dữ liệu"
+        )
 
     @app.get("/")
     def home():
@@ -132,7 +151,7 @@ def create_app(test_config=None):
             notes = (
                 get_db()
                 .execute(
-                    "SELECT id, content FROM notes WHERE user_id = ? ORDER BY id DESC",
+                    "SELECT * FROM notes WHERE user_id = ? ORDER BY pinned DESC, updated DESC, id DESC",
                     (g.user["id"],),
                 )
                 .fetchall()
@@ -140,19 +159,59 @@ def create_app(test_config=None):
         return render_template("index.html", notes=notes, max_length=MAX_NOTE_LENGTH)
 
     @app.post("/add_note")
-    def add_note():
+    @app.post("/edit_note/<int:note_id>")
+    def add_note(note_id=None):
         if g.user is None:
             return redirect(url_for("login"))
+        title = request.form.get("title", "").strip()
+        if len(title) > 100:
+            return (
+                render_template(
+                    "error.html", code=400, message="Tiêu đề tối đa 100 ký tự."
+                ),
+                400,
+            )
         content = request.form.get("content", "").replace("\r\n", "\n").strip()
         if not 1 <= len(content) <= MAX_NOTE_LENGTH:
-            return render_template(
-                "error.html", code=400, message="Ghi chú cần từ 1 đến 2.000 ký tự."
-            ), 400
+            return (
+                render_template(
+                    "error.html", code=400, message="Ghi chú cần từ 1 đến 2.000 ký tự."
+                ),
+                400,
+            )
         db = get_db()
         with db:
-            db.execute(
-                "INSERT INTO notes(user_id, content) VALUES (?, ?)", (g.user["id"], content)
-            )
+            t = now()
+            uid = g.user["id"]
+            if note_id is None:
+                db.execute(
+                    "INSERT INTO notes(user_id,title,content,created,updated) VALUES(?,?,?,?,?)",
+                    (uid, title, content, t, t),
+                )
+            elif (
+                note_id > 2**63 - 1
+                or not db.execute(
+                    "UPDATE notes SET title=?,content=?,updated=? WHERE id=? AND user_id=?",
+                    (title, content, t, note_id, uid),
+                ).rowcount
+            ):
+                abort(404)
+        return redirect(url_for("home"), code=303)
+
+    @app.post("/pin/<int:note_id>")
+    def pin(note_id):
+        if not g.user:
+            abort(403)
+        db = get_db()
+        with db:
+            if (
+                note_id > 2**63 - 1
+                or not db.execute(
+                    "UPDATE notes SET pinned=1-pinned WHERE id=? AND user_id=?",
+                    (note_id, g.user["id"]),
+                ).rowcount
+            ):
+                abort(404)
         return redirect(url_for("home"), code=303)
 
     @app.post("/delete_note/<int:note_id>")
@@ -164,7 +223,8 @@ def create_app(test_config=None):
         db = get_db()
         with db:
             deleted = db.execute(
-                "DELETE FROM notes WHERE id = ? AND user_id = ?", (note_id, g.user["id"])
+                "DELETE FROM notes WHERE id = ? AND user_id = ?",
+                (note_id, g.user["id"]),
             )
             if deleted.rowcount != 1:
                 abort(404)
@@ -178,7 +238,7 @@ def create_app(test_config=None):
         users = (
             get_db()
             .execute(
-                """SELECT id, username, role, lock_until > ? AS locked,
+                """SELECT id, username, role, last_login, lock_until > ? AS locked,
                       CASE WHEN lock_until > 0 AND lock_until <= ? THEN 0
                            ELSE failed_attempts END AS attempts
                FROM users ORDER BY id""",
@@ -186,7 +246,53 @@ def create_app(test_config=None):
             )
             .fetchall()
         )
-        return render_template("admin.html", users=users)
+        action = request.args.get("action", "")
+        logs = None
+        if request.args.get("tab") == "logs":
+            logs = (
+                get_db()
+                .execute(
+                    """SELECT e.at,e.action,u.username actor,v.username target
+                FROM events e LEFT JOIN users u ON e.actor=u.id LEFT JOIN users v ON e.target=v.id
+                WHERE ?='' OR e.action=? ORDER BY e.id DESC LIMIT 200""",
+                    (action, action),
+                )
+                .fetchall()
+            )
+        return render_template(
+            "admin.html", users=users, logs=logs, events=EVENTS, action=action
+        )
+
+    @app.post("/unlock/<int:uid>")
+    def unlock(uid):
+        if not g.user or g.user["role"] != "admin":
+            abort(403)
+        db = get_db()
+        with db:
+            if (
+                uid > 2**63 - 1
+                or not db.execute(
+                    "UPDATE users SET lock_until=0,failed_attempts=0 WHERE id=? AND lock_until>?",
+                    (uid, now()),
+                ).rowcount
+            ):
+                abort(404)
+            record("unlock", g.user["id"], uid)
+        return redirect(url_for("admin_panel"), code=303)
+
+    @app.route("/account", methods=["GET", "POST"])
+    def account():
+        if not g.user:
+            return redirect(url_for("login"))
+        if request.method == "POST":
+            error = change_password(
+                *(request.form.get(k, "") for k in ("current", "new", "confirmation"))
+            )
+            if error:
+                return render_template("account.html", error=error), 400
+            flash("Đã đổi mật khẩu và đăng xuất trên mọi thiết bị. Hãy đăng nhập lại.")
+            return redirect(url_for("login"), code=303)
+        return render_template("account.html")
 
     @app.route("/register", methods=["GET", "POST"])
     def register():
@@ -195,26 +301,27 @@ def create_app(test_config=None):
         if request.method == "POST":
             try:
                 create_account(
-                    request.form.get("username", "").strip(), request.form.get("password", "")
+                    request.form.get("username", "").strip(),
+                    request.form.get("password", ""),
                 )
             except ValueError as exc:
-                return render_template("register.html", error=str(exc)), 400
+                return render_template("login.html", error=str(exc)), 400
             # Cùng thông báo dù tài khoản mới hay tên đã trùng.
             flash(REGISTER_NOTICE)
             return redirect(url_for("login"), code=303)
-        return render_template("register.html")
+        return render_template("login.html")
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if g.user is not None:
             return redirect(url_for("home"))
         if request.method == "POST":
-            user_id = authenticate(
-                request.form.get("username", "").strip(), request.form.get("password", "")
+            verified = authenticate(
+                request.form.get("username", "").strip(),
+                request.form.get("password", ""),
             )
-            if user_id is None:
+            if not verified or not start_session(*verified):
                 return render_template("login.html", error=LOGIN_ERROR), 400
-            start_session(user_id)
             return redirect(url_for("home"), code=303)
         return render_template("login.html")
 
@@ -228,5 +335,9 @@ def create_app(test_config=None):
 
 if __name__ == "__main__":
     app = create_app()
-    tls = (app.config["TLS_CERT"], app.config["TLS_KEY"]) if app.config["TLS_CERT"] else None
+    tls = (
+        (app.config["TLS_CERT"], app.config["TLS_KEY"])
+        if app.config["TLS_CERT"]
+        else None
+    )
     app.run(host="127.0.0.1", debug=False, ssl_context=tls)

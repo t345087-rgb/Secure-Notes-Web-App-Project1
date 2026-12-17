@@ -1,21 +1,23 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
 {% block title %}Quản trị{% endblock %}
 {% block body %}
-  <a href="{{ url_for('home') }}">← Ghi chú của tôi</a>
-  <h1>Quản lý tài khoản</h1>
-  <div class="panel table-wrap">
-    <table>
-      <thead><tr><th>ID</th><th>Tên đăng nhập</th><th>Vai trò</th><th>Số lần sai</th><th>Trạng thái</th></tr></thead>
-      <tbody>
-      {% for user in users %}
-        <tr>
-          <td>{{ user.id }}</td><td>{{ user.username }}</td>
-          <td>{{ 'Quản trị viên' if user.role == 'admin' else 'Người dùng' }}</td>
-          <td>{{ user.attempts }}</td>
-          <td>{% if user.locked %}<strong>Tạm khóa</strong>{% else %}Hoạt động{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+<h1>Quản lý tài khoản</h1>
+{% set locked=users|selectattr('locked')|list|length %}
+<div class="stats">
+{% for label,value in [('Tài khoản',users|length),('Hoạt động',users|length-locked),('Tạm khóa',locked)] %}
+<section class="panel"><small>{{ label }}</small><h1>{{ value }}</h1></section>
+{% endfor %}</div>
+<nav><a href="/admin" {% if logs is none %}aria-current="page"{% endif %}>Người dùng</a><a href="/admin?tab=logs" {% if logs is not none %}aria-current="page"{% endif %}>Nhật ký bảo mật</a></nav>
+<section class="panel scroll">
+{% if logs is none %}
+<table><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Đăng nhập gần nhất</th><th>Số lần sai</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+<tbody>{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ 'Quản trị viên' if u.role=='admin' else 'Người dùng' }}</td><td>{{ u.last_login|date }}</td><td>{{ u.attempts }}</td>
+<td>{% if u.locked %}<strong>Tạm khóa</strong>{% else %}<span class="badge">Hoạt động</span>{% endif %}</td>
+<td>{% if u.locked %}<form action="/unlock/{{ u.id }}" method="post">{{ csrf_field() }}<button>Mở khóa</button></form>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% else %}
+<form class="line"><input type="hidden" name="tab" value="logs"><select name="action" aria-label="Sự kiện"><option value="">Tất cả sự kiện</option>{% for key,name in events.items() %}<option value="{{ key }}" {% if key==action %}selected{% endif %}>{{ name }}</option>{% endfor %}</select><button>Lọc</button></form>
+<p>Tối đa 200 sự kiện gần nhất theo bộ lọc.</p>
+<table><thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Sự kiện</th><th>Đối tượng mở khóa</th></tr></thead>
+<tbody>{% for e in logs %}<tr><td>{{ e.at|date }}</td><td>{{ e.actor or 'Không xác định' }}</td><td>{{ events[e.action] }}</td><td>{{ e.target or '—' }}</td></tr>{% else %}<tr><td colspan="4">Chưa có sự kiện.</td></tr>{% endfor %}</tbody></table>
+{% endif %}</section>
 {% endblock %}

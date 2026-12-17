@@ -24,6 +24,10 @@ def now():
 def validate_account(username, password):
     if not re.fullmatch(r"[\w.-]{3,40}", username):
         return "Tên đăng nhập cần 3–40 ký tự, gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới."
+    return validate_password(password)
+
+
+def validate_password(password):
     if (
         len(password) < MIN_PASSWORD
         or not password.strip()
@@ -42,14 +46,33 @@ def create_account(username, password, *, as_admin=False):
     db = get_db()
     with db:
         result = db.execute(
-            """INSERT INTO users(username, password, role) VALUES (?, ?, ?)
+            """INSERT INTO users(username, password, role, created) VALUES (?, ?, ?, ?)
                ON CONFLICT(username) DO NOTHING""",
-            (username, hashed, "admin" if as_admin else "user"),
+            (username, hashed, "admin" if as_admin else "user", now()),
         )
     return result.rowcount == 1
 
 
-def authenticate(username, password):
+EVENTS = {
+    "login": "Đăng nhập thành công",
+    "failed": "Đăng nhập thất bại",
+    "locked": "Tạm khóa tài khoản",
+    "unlock": "Mở khóa tài khoản",
+    "password": "Đổi mật khẩu thành công",
+    "denied": "Đổi mật khẩu thất bại",
+    "logout": "Đăng xuất",
+}
+
+
+def record(action, actor, target=None):
+    # Ghi trong cùng giao dịch với thao tác, chỉ lưu mã sự kiện và ID.
+    get_db().execute(
+        "INSERT INTO events(at,actor,action,target) VALUES(?,?,?,?)",
+        (now(), actor, action, target),
+    )
+
+
+def authenticate(username, password, *, changing=False):
     db = get_db()
     user = db.execute(
         "SELECT id, password, lock_until FROM users WHERE username = ?", (username,)
@@ -62,15 +85,18 @@ def authenticate(username, password):
     candidate_pw = password if usable else "invalid"
 
     try:
-        valid = bool(target_hash) and current_app.extensions["bcrypt"].check_password_hash(
-            target_hash, candidate_pw
-        )
+        valid = bool(target_hash) and current_app.extensions[
+            "bcrypt"
+        ].check_password_hash(target_hash, candidate_pw)
     except ValueError:
         # Bản ghi mật khẩu cũ bị hỏng/sai định dạng: chạy dummy hash giữ timing đồng đều và từ chối đăng nhập.
         current_app.extensions["bcrypt"].check_password_hash(dummy, "invalid")
         valid = False
 
+    failure = "denied" if changing else "failed"
     if not known:
+        with db:
+            record(failure, user["id"] if user else None)
         return None
 
     # Không giữ khóa ghi SQLite trong lúc chạy bcrypt. Đọc lại bộ đếm trong giao dịch.
@@ -85,9 +111,10 @@ def authenticate(username, password):
             return None
         if valid and usable:
             db.execute(
-                "UPDATE users SET failed_attempts=0, lock_until=0 WHERE id=?", (user["id"],)
+                "UPDATE users SET failed_attempts=0, lock_until=0 WHERE id=?",
+                (user["id"],),
             )
-            return user["id"]
+            return user["id"], user["password"]
         # Hết hạn khóa thì lần sai tiếp theo là lần 1 của chu kỳ mới.
         count = 1 if state["lock_until"] else state["failed_attempts"] + 1
         until = t + LOCK_SECONDS if count >= MAX_FAILURES else 0
@@ -95,8 +122,12 @@ def authenticate(username, password):
             "UPDATE users SET failed_attempts=?, lock_until=? WHERE id=?",
             (count, until, user["id"]),
         )
+        record(failure, user["id"])
         if until:
-            current_app.logger.warning("Account temporarily locked: user_id=%d", user["id"])
+            record("locked", user["id"])
+            current_app.logger.warning(
+                "Account temporarily locked: user_id=%d", user["id"]
+            )
     return None
 
 
@@ -111,7 +142,7 @@ def load_user():
         g.user = (
             get_db()
             .execute(
-                """SELECT u.id, u.username, u.role FROM sessions s JOIN users u ON s.user_id=u.id
+                """SELECT u.id, u.username, u.role, u.created, u.last_login FROM sessions s JOIN users u ON s.user_id=u.id
                WHERE s.token_hash = ? AND s.expires_at > ?""",
                 (token_hash(), now()),
             )
@@ -125,21 +156,63 @@ def end_session():
     if "sid" in session:
         db = get_db()
         with db:
-            db.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash(),))
+            if (
+                db.execute(
+                    "DELETE FROM sessions WHERE token_hash=?", (token_hash(),)
+                ).rowcount
+                and g.user
+            ):
+                record("logout", g.user["id"])
     session.clear()
 
 
-def start_session(user_id):
+def start_session(user_id, verified_hash):
     end_session()
     session["sid"] = secrets.token_urlsafe(32)
     db = get_db()
     t = now()
     with db:
+        # Không tạo phiên từ mật khẩu vừa bị thay đổi ở yêu cầu khác.
+        if not db.execute(
+            "UPDATE users SET last_login=? WHERE id=? AND password=? AND lock_until<=?",
+            (t, user_id, verified_hash, t),
+        ).rowcount:
+            session.clear()
+            return False
+        record("login", user_id)
         db.execute("DELETE FROM sessions WHERE expires_at <= ?", (t,))
         db.execute(
             "INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)",
             (token_hash(), user_id, t + SESSION_SECONDS),
         )
+
+    return True
+
+
+def change_password(current, new, confirmation):
+    error = validate_password(new)
+    if error:
+        return error
+    if new != confirmation or new == current:
+        return "Mật khẩu mới phải khác mật khẩu cũ và khớp với phần xác nhận."
+    verified = authenticate(g.user["username"], current, changing=True)
+    if not verified:
+        return "Không xác minh được mật khẩu hiện tại. Vui lòng thử lại sau."
+    uid, old = verified
+    hashed = current_app.extensions["bcrypt"].generate_password_hash(new).decode()
+    db = get_db()
+    with db:
+        result = db.execute(
+            """UPDATE users SET password=? WHERE id=? AND password=?
+            AND EXISTS (SELECT 1 FROM sessions WHERE user_id=? AND token_hash=? AND expires_at>?)""",
+            (hashed, uid, old, uid, token_hash(), now()),
+        )
+        if not result.rowcount:
+            return "Phiên đã thay đổi. Hãy đăng nhập lại."
+        db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+        record("password", uid)
+    session.clear()
+    return None
 
 
 def register_commands(app):
@@ -155,7 +228,9 @@ def register_commands(app):
         except ValueError as exc:
             raise click.ClickException(str(exc)) from exc
         if not created:
-            raise click.ClickException("Tên đã tồn tại. Hãy chọn tên mới, chưa được đăng ký.")
+            raise click.ClickException(
+                "Tên đã tồn tại. Hãy chọn tên mới, chưa được đăng ký."
+            )
         click.echo("Đã tạo quản trị viên.")
 
     @app.cli.command("import-legacy")
@@ -170,4 +245,6 @@ def register_commands(app):
             raise click.ClickException(
                 "Không thể nhập dữ liệu. Kiểm tra tệp và cấu trúc gốc."
             ) from exc
-        click.echo(f"Đã nhập {users} tài khoản thường và {notes} ghi chú. Hãy tạo admin riêng.")
+        click.echo(
+            f"Đã nhập {users} tài khoản thường và {notes} ghi chú. Hãy tạo admin riêng."
+        )

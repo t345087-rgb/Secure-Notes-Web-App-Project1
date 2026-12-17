@@ -7,9 +7,7 @@ from pathlib import Path
 from flask import current_app, g
 
 # Bcrypt chỉ hỗ trợ cost từ 04 đến 31 và chuỗi salt+hash dài đúng 53 ký tự Base64 tùy chỉnh
-BCRYPT_HASH_RE = re.compile(
-    r"^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$"
-)
+BCRYPT_HASH_RE = re.compile(r"^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$")
 
 
 def get_db():
@@ -49,7 +47,31 @@ def init_db():
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             expires_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS events (
+            id INTEGER PRIMARY KEY,
+            at REAL NOT NULL,
+            actor INTEGER REFERENCES users(id),
+            action TEXT NOT NULL,
+            target INTEGER REFERENCES users(id)
+        );
     """)
+    # Nâng cấp tại chỗ. Không suy đoán thời điểm tạo dữ liệu cũ.
+    db = get_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        for table, fields in {
+            "users": ["created REAL", "last_login REAL"],
+            "notes": [
+                "title TEXT NOT NULL DEFAULT ''",
+                "created REAL",
+                "updated REAL",
+                "pinned INTEGER NOT NULL DEFAULT 0",
+            ],
+        }.items():
+            existing = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+            for field in fields:
+                if field.split()[0] not in existing:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {field}")
 
 
 def _iter_validated_users(cursor):
@@ -80,7 +102,9 @@ def import_legacy(path):
                 db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
                 or db.execute("SELECT 1 FROM notes LIMIT 1").fetchone()
             ):
-                raise ValueError("Cơ sở dữ liệu đích phải trống. Dừng để bảo vệ dữ liệu.")
+                raise ValueError(
+                    "Cơ sở dữ liệu đích phải trống. Dừng để bảo vệ dữ liệu."
+                )
             users = db.executemany(
                 "INSERT INTO users(id, username, password) VALUES (?, ?, ?)",
                 _iter_validated_users(user_cursor),

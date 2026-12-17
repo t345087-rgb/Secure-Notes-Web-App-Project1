@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<path id="lock" d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"/>
+<path id="eye" d="M2 12Q12 -3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/>
+<path id="user" d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/>
+<path id="note" d="M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h4"/>
+<path id="grid" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
+<path id="out" d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/>
+<path id="arrow" d="M3 12h17m-6-6 6 6-6 6"/>
+<path id="plus" d="M12 4v16M4 12h16"/>
+<path id="search" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/>
+<path id="pin" d="M8 3h8l-1 7 4 5H5l4-5zM12 15v7"/>
+<path id="edit" d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>
+<path id="trash" d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7M14 10v7"/>
+<path id="close" d="M5 5l14 14M5 19 19 5"/>
+</svg>

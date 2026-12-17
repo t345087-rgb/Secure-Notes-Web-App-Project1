@@ -1,32 +1,29 @@
-{% extends "base.html" %}
+{% extends 'login.html' %}
+{% block title %}{{ 'Ghi chú của tôi' if g.user else 'Đăng nhập' }}{% endblock %}
 {% block body %}
-{% if g.user %}
-  <h1>Ghi chú của tôi</h1>
-  <form class="panel" method="post" action="{{ url_for('add_note') }}">
-    {{ csrf_field() }}
-    <label for="content">Ghi chú mới</label>
-    <textarea name="content" id="content" maxlength="{{ max_length }}" rows="4" placeholder="Hôm nay bạn muốn ghi nhớ điều gì?" required></textarea>
-    <div class="actions"><small>Tối đa {{ max_length }} ký tự</small><button>Lưu ghi chú</button></div>
-  </form>
-  <h2>Đã lưu ({{ notes|length }})</h2>
-  {% for note in notes %}
-    <article class="panel">
-      <p class="content">{{ note.content }}</p>
-      <form method="post" action="{{ url_for('delete_note', note_id=note.id) }}">
-        {{ csrf_field() }}<button class="quiet delete">Xóa</button>
-      </form>
-    </article>
-  {% else %}
-    <p>Bạn chưa có ghi chú nào.</p>
-  {% endfor %}
-{% else %}
-  <section class="panel welcome">
-    <h1>Ghi chú cá nhân</h1>
-    <p>Đăng nhập để xem và lưu ghi chú của bạn.</p>
-    <div class="links">
-      <a class="button" href="{{ url_for('login') }}">Đăng nhập</a>
-      <a href="{{ url_for('register') }}">Tạo tài khoản</a>
-    </div>
-  </section>
-{% endif %}
-{% endblock %}
+{% if not g.user %}{{ super() }}{% else %}
+<header><h1>Ghi chú của tôi</h1><button id="create">{{ icon('plus') }}Tạo ghi chú</button></header>
+<div class="field search">{{ icon('search') }}<input id="search" type="search" placeholder="Tìm theo tiêu đề hoặc nội dung…" aria-label="Tìm ghi chú"></div>
+<div class="line"><h2 id="total" aria-live="polite">Tất cả ({{ notes|length }})</h2><button id="filter" class="plain" aria-pressed="false">{{ icon('pin') }}Đã ghim</button></div>
+<section class="cards">
+{% for n in notes %}
+<article data-pinned="{{ n.pinned }}">
+<div class="line"><h3>{{ n.title or 'Không có tiêu đề' }}</h3>
+<form method="post" action="/pin/{{ n.id }}">{{ csrf_field() }}<button class="plain" aria-pressed="{{ 'true' if n.pinned else 'false' }}" title="{{ 'Bỏ ghim' if n.pinned else 'Ghim' }}">{{ icon('pin') }}</button></form></div>
+<p>{{ n.content }}</p>
+<div class="line"><small>{{ n.updated|date }}</small>
+<button class="plain edit" data-path="/edit_note/{{ n.id }}" data-title="{{ n.title }}" data-created="{{ n.created|date }}" title="Mở và chỉnh sửa">{{ icon('edit') }}</button>
+<form method="post" action="/delete_note/{{ n.id }}" class="delete">{{ csrf_field() }}<button class="plain" title="Xóa">{{ icon('trash') }}</button></form></div>
+</article>
+{% endfor %}
+</section>
+<section id="empty" {% if notes %}hidden{% endif %}>{{ icon('note') }}<h2>{{ 'Không tìm thấy ghi chú' if notes else 'Chưa có ghi chú nào' }}</h2><p>{{ 'Hãy đổi từ khóa hoặc bộ lọc.' if notes else 'Chọn “Tạo ghi chú” để lưu ý tưởng đầu tiên.' }}</p></section>
+<dialog aria-labelledby="heading">
+<form method="post" action="/add_note" id="editor">
+{{ csrf_field() }}<header><h2 id="heading">Tạo ghi chú</h2><button type="button" class="plain" id="close" aria-label="Đóng">{{ icon('close') }}</button></header>
+<small id="created"></small>
+<label for="title">Tiêu đề</label><input name="title" id="title" maxlength="100" placeholder="Không bắt buộc" autofocus>
+<label for="content">Nội dung</label><textarea id="content" name="content" maxlength="2000" rows="8" required></textarea>
+<div class="line"><small id="count"></small><button>Lưu ghi chú</button></div>
+</form></dialog>
+{% endif %}{% endblock %}

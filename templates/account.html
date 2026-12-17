@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Tài khoản{% endblock %}
+{% block body %}
+<h1>Tài khoản</h1>
+<div class="columns">
+<section class="panel"><h2>{{ g.user.username }}</h2><p>{{ 'Quản trị viên' if g.user.role=='admin' else 'Người dùng' }}</p>
+<label>Ngày tạo</label>{{ g.user.created|date }}<label>Đăng nhập gần nhất</label>{{ g.user.last_login|date }}</section>
+<form class="panel" method="post">
+{{ csrf_field() }}<h2>Đổi mật khẩu</h2><p>Bạn sẽ đăng xuất trên mọi thiết bị sau khi đổi.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{{ password('current','Mật khẩu hiện tại') }}
+{{ password('new','Mật khẩu mới') }}
+{{ password('confirmation','Xác nhận mật khẩu mới') }}
+<button>Đổi mật khẩu</button>
+</form></div>
+{% endblock %}
